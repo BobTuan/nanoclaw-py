@@ -1,7 +1,7 @@
 import asyncio
 import logging
 
-from nanoclaw.bot import setup_bot
+from nanoclaw.cli import run_cli
 from nanoclaw.config import ASSISTANT_NAME, DATA_DIR, DB_PATH, STORE_DIR, WORKSPACE_DIR
 from nanoclaw.db import init_db
 from nanoclaw.memory import ensure_workspace
@@ -27,15 +27,14 @@ async def _prepare_runtime() -> None:
     logger.info("Workspace ready at %s", WORKSPACE_DIR)
 
 
-def _run_bot() -> None:
-    app = setup_bot()
-    logger.info("%s is starting...", ASSISTANT_NAME)
-    app.run_polling()
+async def _run() -> None:
+    await _prepare_runtime()
+    logger.info("%s is starting in CLI mode...", ASSISTANT_NAME)
+    await run_cli()
 
 
 def main() -> None:
-    asyncio.run(_prepare_runtime())
-    _run_bot()
+    asyncio.run(_run())
 
 
 if __name__ == "__main__":

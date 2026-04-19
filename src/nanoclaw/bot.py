@@ -62,6 +62,11 @@ async def _post_init(application: Application) -> None:
 
 
 def setup_bot() -> Application:
+    if not TELEGRAM_BOT_TOKEN:
+        raise RuntimeError("TELEGRAM_BOT_TOKEN is required to run Telegram bot mode.")
+    if OWNER_ID is None:
+        raise RuntimeError("OWNER_ID is required to run Telegram bot mode.")
+
     app = Application.builder().token(TELEGRAM_BOT_TOKEN).post_init(_post_init).build()
     app.add_handler(CommandHandler("start", _start))
     app.add_handler(CommandHandler("clear", _clear))

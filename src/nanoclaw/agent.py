@@ -18,7 +18,9 @@ from croniter import croniter
 from nanoclaw import db
 from nanoclaw.config import (
     ANTHROPIC_API_KEY,
+    ANTHROPIC_AUTH_TOKEN,
     ANTHROPIC_BASE_URL,
+    ANTHROPIC_MODEL,
     DATA_DIR,
     STATE_FILE,
     WORKSPACE_DIR,
@@ -29,7 +31,7 @@ _agent_lock = asyncio.Lock()
 
 
 def _create_tools(bot: Any, chat_id: int, db_path: str, notify_state: dict[str, bool] | None = None) -> list:
-    @tool("send_message", "Send a message to the user on Telegram", {"text": str})
+    @tool("send_message", "Send a message to the user", {"text": str})
     async def send_message(args: dict[str, Any]) -> dict[str, Any]:
         await bot.send_message(chat_id=chat_id, text=args["text"])
         if notify_state is not None:
@@ -119,20 +121,45 @@ async def _make_prompt(text: str) -> AsyncGenerator[dict, None]:
     yield {"type": "user", "message": {"role": "user", "content": text}}
 
 
+def _build_env() -> dict[str, str]:
+    env: dict[str, str] = {}
+    if ANTHROPIC_API_KEY:
+        env["ANTHROPIC_API_KEY"] = ANTHROPIC_API_KEY
+    if ANTHROPIC_AUTH_TOKEN:
+        env["ANTHROPIC_AUTH_TOKEN"] = ANTHROPIC_AUTH_TOKEN
+    if ANTHROPIC_BASE_URL:
+        env["ANTHROPIC_BASE_URL"] = ANTHROPIC_BASE_URL
+    return env
+
+
+def _has_auth() -> bool:
+    return bool(ANTHROPIC_API_KEY or ANTHROPIC_AUTH_TOKEN)
+
+
+def _missing_auth_message() -> str:
+    return (
+        "No model auth configured. Set one of:\n"
+        "- ANTHROPIC_API_KEY=...\n"
+        "- ANTHROPIC_AUTH_TOKEN=... (for gateway/proxy)\n"
+        "Optional: ANTHROPIC_BASE_URL, ANTHROPIC_MODEL"
+    )
+
+
 async def run_agent(prompt: str, bot: Any, chat_id: int, db_path: str) -> str:
     async with _agent_lock:
         return await _run_agent_inner(prompt, bot, chat_id, db_path)
 
 
 async def _run_agent_inner(prompt: str, bot: Any, chat_id: int, db_path: str) -> str:
+    if not _has_auth():
+        return _missing_auth_message()
+
     tools = _create_tools(bot, chat_id, db_path)
     mcp_server = create_sdk_mcp_server(name="nanoclaw", tools=tools)
 
     session_id = _load_session_id()
 
-    env = {"ANTHROPIC_API_KEY": ANTHROPIC_API_KEY}
-    if ANTHROPIC_BASE_URL:
-        env["ANTHROPIC_BASE_URL"] = ANTHROPIC_BASE_URL
+    env = _build_env()
 
     options = ClaudeAgentOptions(
         cwd=str(WORKSPACE_DIR),
@@ -157,6 +184,8 @@ async def _run_agent_inner(prompt: str, bot: Any, chat_id: int, db_path: str) ->
         mcp_servers={"nanoclaw": mcp_server},
         env=env,
     )
+    if ANTHROPIC_MODEL:
+        options.model = ANTHROPIC_MODEL
     if session_id:
         options.resume = session_id
 
@@ -183,12 +212,13 @@ async def _run_agent_inner(prompt: str, bot: Any, chat_id: int, db_path: str) ->
 
 async def run_task_agent(prompt: str, bot: Any, chat_id: int, db_path: str, notify_state: dict[str, bool] | None = None) -> str:
     """Run agent for scheduled tasks — no session resume."""
+    if not _has_auth():
+        return "Task execution skipped: no model auth configured."
+
     tools = _create_tools(bot, chat_id, db_path, notify_state)
     mcp_server = create_sdk_mcp_server(name="nanoclaw", tools=tools)
 
-    env = {"ANTHROPIC_API_KEY": ANTHROPIC_API_KEY}
-    if ANTHROPIC_BASE_URL:
-        env["ANTHROPIC_BASE_URL"] = ANTHROPIC_BASE_URL
+    env = _build_env()
 
     options = ClaudeAgentOptions(
         cwd=str(WORKSPACE_DIR),
@@ -213,6 +243,8 @@ async def run_task_agent(prompt: str, bot: Any, chat_id: int, db_path: str, noti
         mcp_servers={"nanoclaw": mcp_server},
         env=env,
     )
+    if ANTHROPIC_MODEL:
+        options.model = ANTHROPIC_MODEL
 
     response_parts: list[str] = []
     try:

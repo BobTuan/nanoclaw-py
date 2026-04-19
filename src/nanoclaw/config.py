@@ -5,13 +5,18 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Required
-TELEGRAM_BOT_TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
-OWNER_ID = int(os.environ["OWNER_ID"])
-ANTHROPIC_API_KEY = os.environ["ANTHROPIC_API_KEY"]
+# Auth (at least one is required at runtime)
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY")
+ANTHROPIC_AUTH_TOKEN = os.getenv("ANTHROPIC_AUTH_TOKEN")
+
+# Optional channel config
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+OWNER_ID = int(os.environ["OWNER_ID"]) if os.getenv("OWNER_ID") else None
+CLI_CHAT_ID = int(os.getenv("CLI_CHAT_ID", str(OWNER_ID or 1)))
 
 # Optional
 ANTHROPIC_BASE_URL = os.getenv("ANTHROPIC_BASE_URL")
+ANTHROPIC_MODEL = os.getenv("ANTHROPIC_MODEL")
 ASSISTANT_NAME = os.getenv("ASSISTANT_NAME", "Ape")
 SCHEDULER_INTERVAL = int(os.getenv("SCHEDULER_INTERVAL", "60"))
 
